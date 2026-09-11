@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Contender Club Socio | VERSION 2026.08.12.2172 | TRAINER AUTH COMPAT + ABONO POR VISITAS + ANUNCIOS -->
+<!-- Contender Club Socio | VERSION 2026.08.12.2174 | TRAINER AUTH COMPAT + ABONO POR VISITAS + ANUNCIOS -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script>window.CONTENDER_SOCIO_DB_VERSION="2026.08.12.2172";</script>
-<script src="supabasedb_v2026.08.12.2172.js?build=2172"></script>
+<script>window.CONTENDER_SOCIO_DB_VERSION="2026.08.12.2174";</script>
+<script src="supabasedb_v2026.08.12.2174.js?build=2174"></script>
 <style>
 :root{
   --app-max:430px;--bg:#080808;--bg2:#111;--bg3:#1a1a1a;--border:#2a2a2a;--muted:#666;--muted-2:#444;--text:#f0ede8;
@@ -102,7 +102,7 @@ input:focus,select:focus{border-color:var(--lime)}
 .app-version-badge{position:fixed;top:6px;right:8px;z-index:10001;color:#555;font-size:9px;font-weight:700;letter-spacing:.4px;pointer-events:none}
 </style>
 </head>
-<body><div class="app-version-badge">v2172</div>
+<body><div class="app-version-badge">v2174</div>
 <div id="ov-loading" class="loading-overlay" role="status" aria-live="polite">
   <div id="brand-loading" class="loading-brand">CONTENDER<br>CLUB</div>
   <div class="loading-sub">Conectando con Supabase…</div>
@@ -113,16 +113,18 @@ input:focus,select:focus{border-color:var(--lime)}
   <div class="perfil-screen">
     <div id="brand-login" class="perfil-titulo hero">CONTENDER<br>CLUB</div>
     <div class="perfil-sub login">Ingresa tus datos para continuar</div>
-    <div class="form-group">
-      <label class="form-label" for="login-tel">Número de celular</label>
-      <input class="login-input" type="tel" id="login-tel" placeholder="7221234567" inputmode="numeric" autocomplete="tel">
-    </div>
-    <div class="form-group last">
-      <label class="form-label" for="login-code">Código de acceso</label>
-      <input class="login-input" type="text" id="login-code" placeholder="0000" inputmode="numeric" maxlength="4" autocomplete="one-time-code">
-    </div>
-    <div id="login-error" class="form-error" aria-live="polite"></div>
-    <button type="button" id="btn-login" class="btn btn-lime btn-full">Entrar</button>
+    <form id="login-form" autocomplete="on" style="width:100%">
+      <div class="form-group">
+        <label class="form-label" for="login-tel">Número de celular</label>
+        <input class="login-input" type="tel" id="login-tel" name="username" placeholder="7221234567" inputmode="numeric" autocomplete="username">
+      </div>
+      <div class="form-group last">
+        <label class="form-label" for="login-code">Código de acceso</label>
+        <input class="login-input" type="password" id="login-code" name="password" placeholder="0000" inputmode="numeric" maxlength="4" autocomplete="current-password">
+      </div>
+      <div id="login-error" class="form-error" aria-live="polite"></div>
+      <button type="submit" id="btn-login" class="btn btn-lime btn-full">Entrar</button>
+    </form>
   </div>
 </div>
 
@@ -478,7 +480,7 @@ function syncSilent(){if(AUTO_SYNC.busy||!STATE.member)return;var now=Date.now()
 /* ── EVENTOS ───────────────────────────────────────────────── */
 function bindEvents(){
   document.querySelectorAll(".nav-item").forEach(function(btn){btn.addEventListener("click",function(){showScreen(this.dataset.screen);});});
-  ge("btn-login").addEventListener("click",tryLogin);["login-tel","login-code"].forEach(function(id){ge(id).addEventListener("keydown",function(e){if(e.key==="Enter")tryLogin();});});
+  ge("login-form").addEventListener("submit",function(e){e.preventDefault();tryLogin();});
   ge("popup-ok").addEventListener("click",function(){setModal("popup-pago",false);});
   ["modal-add-cuenta","popup-pago"].forEach(function(id){ge(id).addEventListener("click",function(e){if(e.target===this)setModal(id,false);});});
   ge("btn-add-cuenta").addEventListener("click",function(){ge("add-tel").value="";ge("add-code").value="";ge("add-error").textContent="";setModal("modal-add-cuenta",true);});
@@ -496,17 +498,30 @@ function bindEvents(){
   window.addEventListener("popstate",function(){if(ge("anuncio-viewer").classList.contains("open"))ocultarAnuncioAmpliado();});
   document.addEventListener("visibilitychange",function(){if(!document.hidden)syncSilent();});
   window.addEventListener("focus",syncSilent);
+  window.addEventListener("online",function(){var login=ge("screen-login");if(login&&login.classList.contains("active")&&GymDB&&typeof GymDB.haySesionSocioGuardada==="function"&&GymDB.haySesionSocioGuardada())restaurarSesionEnApp(false);else syncSilent();});
+}
+
+/* ── BOOT / SESIÓN PERSISTENTE ─────────────────────────────── */
+var RESTAURAR_SESION_BUSY=false;
+function restaurarSesionEnApp(esBoot){
+  if(RESTAURAR_SESION_BUSY)return Promise.resolve(false);RESTAURAR_SESION_BUSY=true;
+  if(esBoot)ge("ov-loading").style.display="flex";
+  return Promise.resolve(GymDB.restaurarSesionSocio()).then(function(auth){
+    if(!auth||!auth.ok){if(esBoot)ge("ov-loading").style.display="none";showScreen("login");return false;}
+    return Promise.resolve(GymDB.initSocio()).then(function(){loadCatalogs();var member=GymDB.getSocio(auth.socio_id);if(!member)throw new Error("La sesión Auth no tiene un socio válido");var p=profileFromMember(member);p._authSession=auth.session;STATE.profiles=[p];STATE.member=p;registrarAccesoAppSeguro();ge("login-error").textContent="";ge("ov-loading").style.display="none";showScreen("inicio");return true;});
+  }).catch(function(err){
+    console.error("[Socio Auth] Error al restaurar:",err);ge("ov-loading").style.display="none";
+    var conexion=(typeof navigator!=="undefined"&&navigator.onLine===false)||(GymDB&&typeof GymDB.esErrorConexionSocio==="function"&&GymDB.esErrorConexionSocio(err));
+    ge("login-error").textContent=conexion?"Sin conexión. Tu sesión sigue guardada y se reanudará cuando vuelva Internet.":"No se pudo cargar en este momento. Tu sesión sigue guardada; intenta de nuevo.";showScreen("login");return false;
+  }).finally(function(){RESTAURAR_SESION_BUSY=false;});
 }
 
 /* ── BOOT ──────────────────────────────────────────────────── */
 function boot(){
   applyBrand();bindEvents();ge("nav-socio").style.display="none";
-  if(typeof GymDB==="undefined"||!GymDB||typeof GymDB.initSocio!=="function"||typeof GymDB.loginSocio!=="function"||typeof GymDB.restaurarSesionSocio!=="function"){failVisible("No se encontró el archivo Supabase compartido 2026.08.12.2172. Verifica que supabasedb_v2026.08.12.2172.js cargue correctamente.");return;}
-  var expectedVersion=window.CONTENDER_SOCIO_DB_VERSION||"2026.08.12.2172";if(String(GymDB.VERSION||"")!==String(expectedVersion)){failVisible("Versión incompatible: socio "+expectedVersion+" / supabasedb "+(GymDB.VERSION||"sin versión")+".");return;}
-  Promise.resolve(GymDB.restaurarSesionSocio()).then(function(auth){
-    if(!auth||!auth.ok){ge("ov-loading").style.display="none";showScreen("login");return null;}
-    return Promise.resolve(GymDB.initSocio()).then(function(){loadCatalogs();var member=GymDB.getSocio(auth.socio_id);if(!member)throw new Error("La sesión Auth no tiene un socio válido");var p=profileFromMember(member);p._authSession=auth.session;STATE.profiles=[p];STATE.member=p;registrarAccesoAppSeguro();ge("ov-loading").style.display="none";showScreen("inicio");});
-  }).catch(function(err){console.error("[Socio Auth] Error al restaurar:",err);Promise.resolve(GymDB.logoutSocio()).finally(function(){ge("ov-loading").style.display="none";ge("login-error").textContent="Vuelve a iniciar sesión";showScreen("login");});});
+  if(typeof GymDB==="undefined"||!GymDB||typeof GymDB.initSocio!=="function"||typeof GymDB.loginSocio!=="function"||typeof GymDB.restaurarSesionSocio!=="function"){failVisible("No se encontró el archivo Supabase compartido 2026.08.12.2174. Verifica que supabasedb_v2026.08.12.2174.js cargue correctamente.");return;}
+  var expectedVersion=window.CONTENDER_SOCIO_DB_VERSION||"2026.08.12.2174";if(String(GymDB.VERSION||"")!==String(expectedVersion)){failVisible("Versión incompatible: socio "+expectedVersion+" / supabasedb "+(GymDB.VERSION||"sin versión")+".");return;}
+  restaurarSesionEnApp(true);
 }
 document.addEventListener("DOMContentLoaded",boot);
 })();
